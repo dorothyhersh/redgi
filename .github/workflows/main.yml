@@ -3,6 +3,12 @@ name: Scrape foodiesposts metadata
 on:
   workflow_dispatch:
     inputs:
+      base_url:
+        description: "Site root (profile and watch links are joined onto this)"
+        default: "https://www.redgifs.com/explore"
+      list_url:
+        description: "Page that lists creators (used by discover mode)"
+        default: "https://www.redgifs.com/explore/creators"
       target_creators:
         description: "Total creators in the workbook"
         default: "5"
@@ -55,6 +61,8 @@ jobs:
 
       - name: Run scraper
         env:
+          BASE_URL: ${{ inputs.base_url }}
+          LIST_URL: ${{ inputs.list_url }}
           TARGET_CREATORS: ${{ inputs.target_creators }}
           DEFAULT_LIMIT: ${{ inputs.default_limit }}
           PER_CREATOR: ${{ inputs.per_creator }}
