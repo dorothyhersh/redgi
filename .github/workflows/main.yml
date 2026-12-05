@@ -1,0 +1,80 @@
+name: Scrape foodiesposts metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_creators:
+        description: "Total creators in the workbook"
+        default: "5"
+      default_limit:
+        description: "Videos per creator: a number or all"
+        default: "30"
+      per_creator:
+        description: 'Overrides as JSON, e.g. {"kyliedesire1":"all","petrabanx":10,"someone":0}'
+        default: "{}"
+      mode:
+        description: "discover | seed | html"
+        default: "discover"
+      seed:
+        description: "Usernames for seed mode, comma separated (seed.txt on your site is added too)"
+        default: "kyliedesire1,petrabanx"
+      fetch_watch_page:
+        description: "Open each /watch/ page for caption and hashtags (slow)"
+        default: "false"
+      reset_status:
+        description: "Revisit creators already marked done"
+        default: "false"
+
+concurrency:
+  group: foodies-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      VAULT_ROOT: https://tanveerst1517.pythonanywhere.com/api/files/foodiesposts
+      VAULT_API_KEY: ${{ secrets.VAULT_API_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install playwright openpyxl pandas beautifulsoup4 lxml requests
+          playwright install --with-deps chromium
+
+      - name: Pull workbook from your site (resume)
+        run: python vault_sync.py pull
+
+      - name: Run scraper
+        env:
+          TARGET_CREATORS: ${{ inputs.target_creators }}
+          DEFAULT_LIMIT: ${{ inputs.default_limit }}
+          PER_CREATOR: ${{ inputs.per_creator }}
+          MODE: ${{ inputs.mode }}
+          SEED: ${{ inputs.seed }}
+          FETCH_WATCH_PAGE: ${{ inputs.fetch_watch_page }}
+          RESET_STATUS: ${{ inputs.reset_status }}
+        run: python scraper.py
+
+      - name: Push xlsx, CSV and JSON to your site
+        if: always() && hashFiles('foodies_data.xlsx') != ''
+        run: python vault_sync.py push
+
+      - name: Keep workbook and debug files as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrape-output
+          path: |
+            foodies_data.xlsx
+            debug_*.png
+            debug_*.html
+          if-no-files-found: ignore
